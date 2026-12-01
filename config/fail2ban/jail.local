@@ -1,0 +1,31 @@
+# =============================================================================
+# Fail2ban : réaction automatique aux alertes de l'IDS/IPS
+#   Suricata écrit ses alertes dans fast.log -> Fail2ban le lit -> au-delà du
+#   seuil, l'IP source est bannie sur le routeur pendant « bantime » secondes.
+# Après modification : docker compose restart fail2ban
+# =============================================================================
+[DEFAULT]
+# Jamais bannies : le VPC lui-même (un serveur interne suspect déclenche une
+# alerte, mais on ne coupe pas la production automatiquement), le poste admin,
+# les visiteurs du test de charge (203.0.113.70) et l'accès du PC (localhost:8080 et
+# la console), pour ne pas s'enfermer dehors.
+ignoreip = 127.0.0.1/8 10.0.0.0/16 203.0.113.50 203.0.113.70 203.0.113.90
+logpath  = /var/log/suricata/fast.log
+backend  = polling
+action   = tp4-ban
+findtime = 60
+bantime  = 120
+
+# Attaque grave (priorité 1 : injection SQL, traversée, accès BDD...) :
+# bannie dès la première alerte
+[tp4-ips-grave]
+enabled  = true
+filter   = tp4-ips[prio=1]
+maxretry = 1
+
+# Activité suspecte (priorité 2 : scan de ports, SSH non autorisé...) :
+# bannie au bout de 3 alertes en 60 secondes
+[tp4-ips]
+enabled  = true
+filter   = tp4-ips[prio=2]
+maxretry = 3

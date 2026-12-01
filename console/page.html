@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Console du lab - TP 4 Zero Trust</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --nuit: #0b1626; --nuit2: #13233a; --fond: #f3f5f8; --carte: #fff; --bord: #e1e6ee; --texte: #172033;
+  --gris: #5d6b80; --pale: #8a96a8; --accent: #0f8f8a; --accent2: #0b6f6b; --rouge: #d63b3b; --vert: #1e9e57;
+  --ambre: #c7820e; --bleu: #2f6fd6; --violet: #7a4bd1;
+  --mono: "Cascadia Mono", Consolas, "SFMono-Regular", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 14px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; color: var(--texte); background: var(--fond); display: flex; }
+a { color: var(--accent2); }
+code { font-family: var(--mono); font-size: 12.5px; background: #eef1f5; padding: 1px 5px; border-radius: 4px; }
+
+/* Barre latérale */
+nav { width: 228px; flex: none; background: var(--nuit); color: #c9d3e1; display: flex; flex-direction: column; height: 100vh; position: sticky; top: 0; }
+.logo { padding: 20px 20px 16px; border-bottom: 1px solid #1d2f4a; }
+.logo b { display: block; color: #fff; font-size: 16px; letter-spacing: .2px; }
+.logo span { font-size: 12px; color: #7f91aa; }
+nav ul { list-style: none; margin: 10px 0; padding: 0; flex: 1; }
+nav li { display: flex; align-items: center; gap: 11px; padding: 9px 20px; cursor: pointer; border-left: 3px solid transparent; font-size: 14px; }
+nav li:hover { background: var(--nuit2); color: #fff; }
+nav li.actif { background: var(--nuit2); border-left-color: #2bc4bd; color: #fff; font-weight: 600; }
+nav li svg { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.liens { padding: 14px 20px 18px; border-top: 1px solid #1d2f4a; font-size: 13px; }
+.liens a { display: block; color: #8fd8d4; text-decoration: none; padding: 3px 0; }
+.liens a:hover { color: #fff; }
+
+/* Zone principale */
+main { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100vh; }
+header { display: flex; align-items: center; gap: 16px; padding: 14px 28px; background: var(--carte); border-bottom: 1px solid var(--bord); flex-wrap: wrap; }
+header h1 { font-size: 19px; margin: 0; font-weight: 650; flex: 1; min-width: 200px; }
+.puces { display: flex; gap: 8px; flex-wrap: wrap; }
+.puce { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 4px 10px; border-radius: 99px; background: #eef1f5; color: var(--gris); white-space: nowrap; }
+.puce i { width: 8px; height: 8px; border-radius: 50%; background: var(--pale); }
+.puce.ok i { background: var(--vert); } .puce.ko i { background: var(--rouge); } .puce.att i { background: var(--ambre); } .puce.info i { background: var(--bleu); }
+.puce.ko { background: #fdecec; color: #a32020; } .puce.cliquable { cursor: pointer; }
+#contenu { flex: 1; overflow: auto; padding: 24px 28px 120px; }
+.page { display: none; max-width: 1280px; }
+.page.visible { display: block; }
+.intro { color: var(--gris); margin: 0 0 18px; max-width: 900px; }
+h2 { font-size: 16px; margin: 26px 0 12px; }
+h2:first-child { margin-top: 0; }
+
+/* Cartes et boutons */
+.grille { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.carte { background: var(--carte); border: 1px solid var(--bord); border-radius: 10px; padding: 16px; }
+.carte h3 { margin: 0 0 6px; font-size: 15px; }
+.carte p { margin: 0 0 10px; color: var(--gris); font-size: 13.5px; }
+.carte .attendu { font-size: 12.5px; color: var(--texte); background: #f6f8fa; border-radius: 6px; padding: 6px 9px; margin-bottom: 12px; }
+.carte.encours { border-color: var(--rouge); box-shadow: 0 0 0 3px #fbe1e1; }
+button { font: inherit; font-size: 13.5px; border: 1px solid var(--bord); background: #fff; color: var(--texte); border-radius: 7px; padding: 7px 14px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: #b8c2d1; background: #f8fafc; }
+button.prim { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button.prim:hover:not(:disabled) { background: var(--accent2); }
+button.danger { background: var(--rouge); border-color: var(--rouge); color: #fff; font-weight: 600; }
+button.danger:hover:not(:disabled) { background: #b92e2e; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.deux { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.deux.large { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+@media (max-width: 1050px) { .deux, .deux.large { grid-template-columns: 1fr; } nav { width: 64px; } nav li span, .logo span, .liens, .logo b { display: none; } }
+
+/* Carte de l'architecture */
+.archi { display: grid; grid-template-columns: 210px 34px 230px 34px minmax(0, 1fr); align-items: stretch; }
+.fleche { display: flex; align-items: center; justify-content: center; color: var(--pale); font-size: 20px; }
+.bloc { border-radius: 10px; padding: 12px; border: 1.5px solid; }
+.bloc > b { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; margin-bottom: 8px; }
+.bloc .sous { font-size: 11.5px; color: var(--gris); margin: -6px 0 8px; }
+.b-net { background: #f4f6f9; border-color: #aab4c3; } .b-net > b { color: #4c5a6e; }
+.b-rt { background: #13233a; border-color: #13233a; color: #dbe4ef; } .b-rt > b { color: #8fd8d4; } .b-rt .sous { color: #8ea0b8; }
+.zones { display: grid; gap: 10px; }
+.b-pub { background: #eaf4fd; border-color: #5aa5e6; } .b-pub > b { color: #1f6fb4; }
+.b-app { background: #f2eefd; border-color: #a78bf0; } .b-app > b { color: #6a43c9; }
+.b-don { background: #fdf5e6; border-color: #e0ad4e; } .b-don > b { color: #a86d06; }
+.b-adm { background: #eaf7ef; border-color: #6cc28f; } .b-adm > b { color: #1f8048; }
+.noeuds { display: flex; flex-wrap: wrap; gap: 6px; }
+.noeud { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--bord); border-radius: 7px; padding: 4px 8px; font-size: 12.5px; color: var(--texte); }
+.b-rt .noeud { background: #1c3150; border-color: #2a4468; color: #e6edf6; }
+.noeud small { color: var(--pale); font-family: var(--mono); font-size: 11px; }
+.noeud i { width: 8px; height: 8px; border-radius: 50%; background: var(--pale); flex: none; }
+.noeud i.up { background: var(--vert); } .noeud i.down { background: var(--rouge); }
+.noeud .sg { font-size: 10px; font-weight: 700; padding: 0 4px; border-radius: 3px; background: #dff3ea; color: #187a43; }
+.noeud .sg.down { background: #fbe1e1; color: #a32020; }
+.noeud.auto { border-style: dashed; border-color: #5aa5e6; }
+
+/* Tableaux */
+table { width: 100%; border-collapse: collapse; font-size: 13px; background: #fff; }
+th { text-align: left; font-weight: 600; color: var(--gris); font-size: 12px; text-transform: uppercase; letter-spacing: .4px; padding: 8px 10px; border-bottom: 1px solid var(--bord); background: #f8fafc; }
+td { padding: 7px 10px; border-bottom: 1px solid #eef1f5; vertical-align: top; }
+td code { font-size: 11.5px; }
+.badge { display: inline-block; font-size: 11.5px; font-weight: 650; padding: 1px 8px; border-radius: 99px; }
+.badge.ok { background: #e1f5ea; color: #187a43; } .badge.ko { background: #fbe1e1; color: #a32020; }
+.badge.att { background: #fdf0d9; color: #8d5b04; } .badge.info { background: #e3ecfb; color: #234f9b; }
+.cadre { border: 1px solid var(--bord); border-radius: 10px; overflow: hidden; background: #fff; }
+.filtres { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+.filtres button { padding: 4px 11px; font-size: 12.5px; border-radius: 99px; }
+.filtres button.actif { background: var(--nuit); color: #fff; border-color: var(--nuit); }
+
+/* Flux d'alertes */
+.flux { background: #0f1a2b; color: #d8e1ec; border-radius: 10px; padding: 10px 12px; font-family: var(--mono); font-size: 12px; height: 420px; overflow: auto; }
+.flux div { padding: 3px 0; border-bottom: 1px solid #1b2a40; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flux .h { color: #7f91aa; } .flux .bl { color: #ff7b7b; font-weight: 700; } .flux .al { color: #f2c14e; font-weight: 700; }
+.flux .ban { color: #d6a4ff; font-weight: 700; } .flux .lev { color: #6fd39a; font-weight: 700; } .flux .ip { color: #7fd6ff; }
+.vide { color: var(--pale); font-style: italic; padding: 8px 0; }
+
+/* Montée en charge */
+.reglage { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.reglage input[type=range] { width: 260px; accent-color: var(--accent); }
+.gros { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat { display: flex; gap: 22px; flex-wrap: wrap; margin: 4px 0 10px; }
+.stat div { font-size: 12px; color: var(--gris); } .stat b { display: block; font-size: 22px; color: var(--texte); font-variant-numeric: tabular-nums; }
+canvas { width: 100%; height: 260px; display: block; }
+.legende { display: flex; gap: 16px; font-size: 12px; color: var(--gris); margin-top: 6px; flex-wrap: wrap; }
+.legende i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+.pods { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.pod { border: 1.5px solid var(--bord); border-radius: 9px; padding: 10px; background: #fff; transition: all .3s; }
+.pod b { display: block; font-size: 14px; } .pod small { color: var(--gris); font-family: var(--mono); font-size: 11.5px; }
+.pod.up { border-color: #7ccf9f; } .pod.down { border-color: #f0b0b0; background: #fff8f8; } .pod.auto { border-style: dashed; }
+.pod .n { font-size: 12px; color: var(--gris); margin-top: 4px; }
+.journal { font-family: var(--mono); font-size: 11.5px; color: var(--gris); background: #f8fafc; border-radius: 8px; padding: 8px 10px; max-height: 190px; overflow: auto; white-space: pre-wrap; }
+.journal .m { color: var(--vert); font-weight: 700; } .journal .r { color: var(--bleu); font-weight: 700; }
+
+/* Configuration et rapports */
+.liste { display: flex; flex-direction: column; gap: 2px; }
+.liste .grp { font-size: 11.5px; text-transform: uppercase; letter-spacing: .6px; color: var(--pale); margin: 12px 0 4px; font-weight: 650; }
+.liste a { display: block; padding: 6px 10px; border-radius: 7px; cursor: pointer; text-decoration: none; color: var(--texte); }
+.liste a small { display: block; color: var(--gris); font-size: 12px; }
+.liste a:hover { background: #eef1f5; } .liste a.actif { background: #dff3f2; }
+pre.fichier { margin: 0; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; background: #fbfcfd; padding: 12px 0; overflow: auto; max-height: 70vh; counter-reset: l; }
+pre.fichier span { display: block; padding: 0 14px 0 0; white-space: pre; }
+pre.fichier span::before { counter-increment: l; content: counter(l); display: inline-block; width: 42px; padding-right: 12px; text-align: right; color: #b3bdca; user-select: none; }
+pre.fichier .c { color: #7a8699; }
+.rapport { padding: 18px 22px; max-height: 72vh; overflow: auto; }
+.rapport h2 { font-size: 18px; } .rapport h3 { font-size: 15px; margin: 20px 0 8px; } .rapport h4 { font-size: 14px; margin: 16px 0 6px; }
+.rapport pre.code { background: #0f1a2b; color: #d8e1ec; padding: 10px 12px; border-radius: 8px; font-family: var(--mono); font-size: 12px; overflow: auto; }
+.rapport table { margin: 8px 0 14px; }
+.note { font-size: 13px; background: #eef7f6; border: 1px solid #c6e6e3; border-radius: 9px; padding: 10px 14px; color: #1d4a47; }
+.note.att { background: #fdf6e8; border-color: #f0d9a8; color: #6b4a07; }
+
+/* Terminal des tâches */
+#terminal { position: fixed; left: 228px; right: 0; bottom: 0; background: #0b1424; color: #d8e1ec; border-top: 2px solid #1d2f4a; z-index: 10; transform: translateY(calc(100% - 42px)); transition: transform .25s; }
+#terminal.ouvert { transform: none; }
+body.term #contenu { padding-bottom: calc(34vh + 70px); }
+@media (max-width: 1050px) { #terminal { left: 64px; } }
+.t-barre { height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 16px; cursor: pointer; font-size: 13px; }
+.t-barre b { color: #fff; } .t-barre .t-cmd { font-family: var(--mono); color: #7f91aa; font-size: 12px; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.t-barre button { padding: 3px 10px; font-size: 12px; background: transparent; color: #c9d3e1; border-color: #34496a; }
+.t-barre button:hover:not(:disabled) { background: #1c3150; }
+#t-sortie { height: 34vh; overflow: auto; margin: 0; padding: 8px 16px 14px; font-family: var(--mono); font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+.a-b { font-weight: 700; color: #fff; } .a-d { color: #7f91aa; } .a-r { color: #ff7b7b; } .a-g { color: #6fd39a; } .a-y { color: #f2c14e; } .a-m { color: #d6a4ff; } .a-c { color: #7fd6ff; }
+.etat-t { font-size: 11.5px; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: #1c3150; }
+.etat-t.run { background: #1f4d8f; color: #fff; } .etat-t.ok { background: #1d5e3b; color: #c8f3da; } .etat-t.ko { background: #6e2020; color: #ffd6d6; }
+#toast { position: fixed; top: 16px; right: 16px; background: #13233a; color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 13.5px; display: none; z-index: 20; box-shadow: 0 6px 20px rgba(0,0,0,.2); }
+.sec { margin-bottom: 26px; }
+.interrupteur { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; }
+.interrupteur input { width: 18px; height: 18px; accent-color: var(--accent); }
+select { font: inherit; font-size: 13.5px; padding: 6px 8px; border: 1px solid var(--bord); border-radius: 7px; background: #fff; }
+.indice { display: none; font-size: 13px; padding: 8px 10px; border-radius: 7px; margin-top: 10px; }
+.indice.piste { background: #fdf6e8; color: #6b4a07; } .indice.sol { background: #e9f6ef; color: #165c35; }
+</style>
+</head>
+<body>
+<nav>
+  <div class="logo"><b>TP 4 · Lab Zero Trust</b><span>Réseau cloud, segmentation</span></div>
+  <ul id="menu">
+    <li data-p="accueil"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>Tableau de bord</span></li>
+    <li data-p="tests"><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg><span>Tests et scénarios</span></li>
+    <li data-p="attaques"><svg viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M12 8v5M12 16h.01"/></svg><span>Attaques</span></li>
+    <li data-p="charge"><svg viewBox="0 0 24 24"><path d="M3 20h18"/><path d="M5 16l4-5 4 3 6-8"/><path d="M15 6h4v4"/></svg><span>Montée en charge</span></li>
+    <li data-p="depannage"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg><span>Dépannage</span></li>
+    <li data-p="auto"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Automatisation</span></li>
+    <li data-p="config"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Configuration</span></li>
+    <li data-p="rapports"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Rapports</span></li>
+  </ul>
+  <div class="liens">
+    <a id="lien-site" href="http://localhost:8080" target="_blank" rel="noopener">↗ Le site (localhost:8080)</a>
+    <a id="lien-evebox" href="http://localhost:5636" target="_blank" rel="noopener">↗ EveBox (localhost:5636)</a>
+  </div>
+</nav>
+
+<main>
+<header><h1 id="titre">Tableau de bord</h1><div class="puces" id="puces"></div></header>
+<div id="contenu">
+
+<!-- ============================ TABLEAU DE BORD ============================ -->
+<section class="page" id="p-accueil">
+  <p class="intro">Le lab en un coup d'œil : chaque pastille est un conteneur (vert = démarré). « SG » est le Security Group de la machine (son sidecar). Les pods en pointillés ont été ajoutés par l'autoscaler.</p>
+  <div class="archi" id="archi"></div>
+  <div class="deux" style="margin-top:22px">
+    <div>
+      <h2>Dernières alertes de l'IDS/IPS</h2>
+      <div class="flux" id="accueil-alertes" style="height:250px"></div>
+    </div>
+    <div>
+      <h2>Raccourcis</h2>
+      <div class="grille" style="grid-template-columns:1fr 1fr">
+        <div class="carte"><h3>Vérifier le lab</h3><p>Diagnostic de chaque maillon (moins d'une minute).</p><button class="prim" data-lancer="diagnostic">Diagnostic</button></div>
+        <div class="carte"><h3>Tous les tests</h3><p>Flux, compromission, durcissement, IDS/IPS.</p><button class="prim" data-lancer="test">Lancer les tests</button></div>
+        <div class="carte"><h3>Injection SQL</h3><p>Coupée par l'IPS, IP bannie.</p><button class="danger" data-lancer="attaque" data-arg="web">Attaquer</button></div>
+        <div class="carte"><h3>Pic de trafic</h3><p>150 req/s : des pods s'ajoutent.</p><button class="prim" onclick="nav('charge')">Ouvrir</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ TESTS ============================ -->
+<section class="page" id="p-tests">
+  <div class="sec">
+    <p class="intro">Chaque test essaie un flux réel entre deux machines et compare le résultat à la politique : <b>OK</b> = connexion établie, <b>KO</b> = refusée. La colonne « Bloqué par » vient des Flow Logs : elle prouve quelle règle a arrêté le flux.</p>
+    <div class="actions"><button class="prim" data-lancer="test">Lancer tous les tests</button><span id="score-tests" class="puce"></span></div>
+  </div>
+  <div class="filtres" id="filtres-tests"></div>
+  <div class="cadre"><table><thead><tr><th>ID</th><th>Test</th><th>Flux</th><th>Attendu</th><th>Obtenu</th><th>Verdict</th><th>Bloqué par</th><th>Alerte IDS</th></tr></thead><tbody id="table-tests"><tr><td colspan="8" class="vide">Aucun rapport : lancez les tests.</td></tr></tbody></table></div>
+  <h2>Scénarios de risques</h2>
+  <p class="intro">Chaque scénario casse volontairement une protection, montre la conséquence avec preuves, puis remet la configuration d'origine.</p>
+  <div class="grille" id="cartes-scenarios"></div>
+</section>
+
+<!-- ============================ ATTAQUES ============================ -->
+<section class="page" id="p-attaques">
+  <p class="intro">L'attaquant (<code>203.0.113.66</code>) est un poste quelconque sur Internet. Suricata, branché dans le routeur, lit le contenu des paquets ; Fail2ban bannit l'IP sur le routeur selon la gravité. Suivez la réaction en direct à droite.</p>
+  <div class="deux large">
+    <div><div class="grille" id="cartes-attaques" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))"></div></div>
+    <div>
+      <div class="actions" style="justify-content:space-between;margin-bottom:8px"><b>Alertes et bannissements en direct</b><span id="mode-ids" class="puce"></span></div>
+      <div class="flux" id="flux-alertes"><div class="vide">En attente d'alertes...</div></div>
+      <div class="actions" style="margin-top:10px"><span id="bannies"></span><button data-lancer="debannir">Lever les bannissements</button><button data-lancer="bans">Détail des bannissements</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ MONTÉE EN CHARGE ============================ -->
+<section class="page" id="p-charge">
+  <p class="intro">Les visiteurs (<code>203.0.113.70</code>) envoient un débit réglable vers le site. Un pod accepte <b>40 requêtes/s</b> ; au-delà il répond <b>503</b> (saturé). L'autoscaler mesure le débit toutes les <span class="v-int">5</span> s et vise <b><span class="v-cible">30</span> requêtes/s par pod</b> : il ajoute des pods quand la charge monte et les retire quand elle redescend.</p>
+  <div class="carte sec">
+    <div class="reglage">
+      <div><div style="font-size:12px;color:var(--gris)">Débit</div><span class="gros" id="v-rps">150</span> req/s</div>
+      <input type="range" id="rps" min="10" max="300" step="10" value="150">
+      <div><div style="font-size:12px;color:var(--gris)">Durée</div><select id="duree"><option value="30">30 s</option><option value="60" selected>60 s</option><option value="90">90 s</option><option value="120">120 s</option></select></div>
+      <div><div style="font-size:12px;color:var(--gris)">Pods attendus</div><span class="gros" id="v-attendus">5</span></div>
+      <div class="actions" style="margin-left:auto"><button class="prim" id="btn-charge">Lancer la charge</button><button id="btn-stop-charge">Arrêter</button></div>
+    </div>
+  </div>
+  <div class="deux large">
+    <div class="carte">
+      <div class="stat"><div>Requêtes/s<b id="m-rps">0</b></div><div>Saturées (503)/s<b id="m-err">0</b></div><div>Pods<b id="m-pods">1</b></div><div>Capacité<b id="m-cap">40</b></div></div>
+      <canvas id="graphe"></canvas>
+      <div class="legende"><span><i style="background:#0f8f8a"></i>Requêtes/s</span><span><i style="background:#d63b3b"></i>Saturées (503)/s</span><span><i style="background:#c7820e"></i>Capacité (pods en service × 40)</span><span><i style="background:#7a4bd1"></i>Pods (échelle de droite)</span></div>
+    </div>
+    <div>
+      <div class="carte sec"><h3>Pods web</h3><p>Le pod n°1 est le modèle ; les autres sont créés et détruits par l'autoscaler.</p><div class="pods" id="pods"></div></div>
+      <div class="carte"><h3>Décisions de l'autoscaler</h3><div class="journal" id="journal-asg"></div>
+        <p style="margin:10px 0 0;font-size:12.5px">Réglages : <code>config/autoscaling.conf</code> (<span id="asg-txt"></span>). Modifiable à chaud.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ DÉPANNAGE ============================ -->
+<section class="page" id="p-depannage">
+  <p class="intro">Comme en production : un utilisateur signale un <b>symptôme</b>, à vous de trouver la <b>cause</b> avec les outils (diagnostic, Flow Logs, état du routeur). Provoquez une panne, enquêtez, puis réparez. Une seule panne à la fois.</p>
+  <div class="carte sec">
+    <h3>Outils de diagnostic</h3>
+    <div class="actions"><button class="prim" data-lancer="diagnostic">Diagnostic complet</button><button data-lancer="flowlogs" data-params='{"n":30,"filtre":"REJECT"}'>Flow Logs : 30 derniers refus</button><button data-lancer="status">État du routeur et des pods</button><button data-lancer="pods">Pods et répartiteur</button><button data-lancer="reparer">Réparer (réappliquer config/)</button></div>
+  </div>
+  <div class="grille" id="cartes-pannes"></div>
+</section>
+
+<!-- ============================ AUTOMATISATION ============================ -->
+<section class="page" id="p-auto">
+  <div class="deux">
+    <div class="carte">
+      <h3>Parcours complet en un clic</h3>
+      <p>Enchaîne le diagnostic, tous les tests, les 5 attaques, les 4 scénarios et une montée en charge (7 minutes environ). Synthèse : <code>rapport/parcours-complet.md</code>, avec un rapport détaillé par étape.</p>
+      <button class="prim" data-lancer="parcours">Lancer le parcours complet</button>
+    </div>
+    <div class="carte">
+      <h3>Surveillance périodique</h3>
+      <p>La console relance les vérifications à intervalle régulier et garde l'historique : une régression (une règle modifiée, un conteneur arrêté) apparaît en rouge. C'est le principe d'un contrôle de conformité continu.</p>
+      <div class="actions"><label class="interrupteur"><input type="checkbox" id="surv-active"> Activer</label>
+        <select id="surv-type"><option value="test">Tous les tests (2 à 3 min)</option><option value="diagnostic">Diagnostic (moins d'une minute)</option></select>
+        <select id="surv-int"><option value="5">toutes les 5 min</option><option value="15">toutes les 15 min</option><option value="30">toutes les 30 min</option><option value="60">toutes les heures</option></select></div>
+      <p id="surv-prochaine" style="margin:10px 0 0;font-size:12.5px"></p>
+    </div>
+  </div>
+  <h2>Historique de la surveillance</h2>
+  <div class="cadre"><table><thead><tr><th>Date</th><th>Vérification</th><th>Résultat</th><th>Mode IDS</th><th>Durée</th></tr></thead><tbody id="table-surv"></tbody></table></div>
+  <h2>En ligne de commande (scripts, planificateur de tâches, CI)</h2>
+  <div class="carte">
+    <p>Chaque bouton de la console lance une commande <code>labctl</code>. Vous pouvez les automatiser sans la console, par exemple dans le Planificateur de tâches de Windows ou un pipeline CI :</p>
+    <pre class="fichier" style="max-height:none"><span>cd "D:\chemin\vers\tp4-lab"                # le dossier du lab</span><span>docker compose run --rm labctl test          # code de retour + rapport/resultats-tests.md</span><span>docker compose run --rm labctl diagnostic</span><span>docker compose run --rm labctl parcours</span><span>docker compose run --rm labctl charge 150 60</span></pre>
+  </div>
+</section>
+
+<!-- ============================ CONFIGURATION ============================ -->
+<section class="page" id="p-config">
+  <p class="intro">Toute la configuration du lab est dans des fichiers texte du dossier du lab (rien n'est caché dans les images) : c'est de l'« infrastructure as code ». Cliquez sur un fichier pour le lire.</p>
+  <div class="note sec"><b>Où se trouve la configuration des images ?</b> <code>docker-compose.yml</code> dit quelle image utilise chaque conteneur (<code>image:</code> = image officielle téléchargée, <code>build:</code> = image construite à partir d'un <code>Dockerfile</code> du dossier <code>images/</code>). La configuration réseau et sécurité est dans <code>config/</code>, montée en lecture seule dans les conteneurs : on la modifie sans reconstruire d'image. Pour modifier : éditez le fichier (VS Code), puis « Réappliquer » pour le réseau, ou <code>docker compose restart ips</code> / <code>fail2ban</code> / <code>lb</code> pour les autres.</div>
+  <div class="deux" style="grid-template-columns:320px minmax(0,1fr)">
+    <div class="liste" id="liste-fichiers"></div>
+    <div class="cadre"><div class="actions" style="padding:10px 14px;border-bottom:1px solid var(--bord)"><b id="nom-fichier">Choisissez un fichier</b><span style="flex:1"></span><button data-lancer="reset">Réappliquer la configuration réseau</button></div><pre class="fichier" id="fichier"></pre></div>
+  </div>
+</section>
+
+<!-- ============================ RAPPORTS ============================ -->
+<section class="page" id="p-rapports">
+  <p class="intro">Chaque action écrit un rapport Markdown dans le dossier <code>rapport/</code> du lab : vous pouvez l'ouvrir aussi dans VS Code ou le joindre à votre rendu.</p>
+  <div class="deux" style="grid-template-columns:300px minmax(0,1fr)">
+    <div class="liste" id="liste-rapports"></div>
+    <div class="cadre"><div class="rapport" id="rapport"><p class="vide">Choisissez un rapport.</p></div></div>
+  </div>
+</section>
+
+</div>
+</main>
+
+<div id="terminal">
+  <div class="t-barre" id="t-barre"><b id="t-titre">Aucune tâche</b><span class="etat-t" id="t-etat">-</span><span class="t-cmd" id="t-cmd"></span><span id="t-duree" style="color:#7f91aa;font-size:12px"></span><button id="t-stop" disabled>Arrêter</button><button id="t-plier">Afficher</button></div>
+  <pre id="t-sortie"></pre>
+</div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const api = (chemin, corps) => fetch(chemin, corps === undefined ? {} : {method: "POST",
+  headers: {"Content-Type": "application/json", "X-TP4-Console": "1"}, body: JSON.stringify(corps)}).then(r => r.json());
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 4000); }
+
+// Liens vers le site et EveBox : même hôte que la console
+for (const [id, port] of [["lien-site", 8080], ["lien-evebox", 5636]]) $("#" + id).href = `${location.protocol}//${location.hostname}:${port}`;
+
+// ---------------------------------------------------------------- navigation
+const TITRES = {accueil: "Tableau de bord", tests: "Tests et scénarios", attaques: "Attaques", charge: "Montée en charge",
+  depannage: "Dépannage", auto: "Automatisation", config: "Configuration", rapports: "Rapports"};
+let PAGE = "accueil", ETAT = null;
+function nav(p) {
+  if (!TITRES[p]) p = "accueil";
+  PAGE = p; history.replaceState(null, "", "#" + p);
+  $$("#menu li").forEach(li => li.classList.toggle("actif", li.dataset.p === p));
+  $$(".page").forEach(s => s.classList.toggle("visible", s.id === "p-" + p));
+  $("#titre").textContent = TITRES[p];
+  if (p === "tests") chargerTests();
+  if (p === "config") chargerFichiers();
+  if (p === "rapports") chargerRapports();
+  if (p === "charge") majCharge();
+  if (p === "attaques" || p === "accueil") majAlertes(true);
+  rendre();
+  setTimeout(() => $$(".flux").forEach(f => f.scrollTop = f.scrollHeight), 50);
+}
+$$("#menu li").forEach(li => li.onclick = () => nav(li.dataset.p));
+window.addEventListener("hashchange", () => { if (location.hash.slice(1) !== PAGE) nav(location.hash.slice(1)); });
+
+// ---------------------------------------------------------------- lancement des tâches
+async function lancer(action, arg, params) {
+  const r = await api("/api/lancer", {action, arg, params});
+  if (r.erreur) return toast(r.erreur);
+  ouvrirTerminal(true); majTache();
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-lancer]"); if (!b) return;
+  lancer(b.dataset.lancer, b.dataset.arg || "", b.dataset.params ? JSON.parse(b.dataset.params) : {});
+});
+function boutonsActifs(actif) { $$("[data-lancer], #btn-charge").forEach(b => b.disabled = !actif); }
+
+// ---------------------------------------------------------------- terminal (sortie de la tâche)
+function ansi(s) {
+  const cl = {1: "b", 2: "d", 31: "r", 32: "g", 33: "y", 35: "m", 36: "c"};
+  let out = "", ouverts = 0, dernier = 0, m; const re = /\x1b\[([0-9;]*)m/g;
+  while ((m = re.exec(s))) {
+    out += esc(s.slice(dernier, m.index)); dernier = re.lastIndex;
+    for (const c of m[1].split(";").map(Number)) {
+      if (c === 0) { out += "</span>".repeat(ouverts); ouverts = 0; }
+      else if (cl[c]) { out += `<span class="a-${cl[c]}">`; ouverts++; }
+    }
+  }
+  return out + esc(s.slice(dernier)) + "</span>".repeat(ouverts);
+}
+let T = {id: -1, n: 0, en_cours: false};
+function ouvrirTerminal(o) { $("#terminal").classList.toggle("ouvert", o); document.body.classList.toggle("term", o); $("#t-plier").textContent = o ? "Réduire" : "Afficher"; }
+$("#t-barre").onclick = e => { if (e.target.id !== "t-stop") ouvrirTerminal(!$("#terminal").classList.contains("ouvert")); };
+$("#t-stop").onclick = async () => { await api("/api/arreter", {}); toast("Arrêt demandé"); };
+let tacheEnVol = false;      // une seule lecture à la fois : sinon des lignes seraient affichées deux fois
+async function majTache() {
+  if (tacheEnVol) return;
+  tacheEnVol = true;
+  try { await lireTache(); } finally { tacheEnVol = false; }
+}
+async function lireTache() {
+  let t = await api("/api/tache?depuis=" + T.n).catch(() => null); if (!t) return;
+  const sortie = $("#t-sortie");
+  if (t.id !== T.id) {
+    sortie.innerHTML = ""; T = {id: t.id, n: 0, en_cours: T.en_cours};
+    t = await api("/api/tache?depuis=0").catch(() => null); if (!t) return;
+  }
+  if (t.lignes.length) {
+    const enBas = sortie.scrollHeight - sortie.scrollTop - sortie.clientHeight < 40;
+    sortie.insertAdjacentHTML("beforeend", t.lignes.map(l => ansi(l)).join("\n") + "\n");
+    T.n = t.total; if (enBas) sortie.scrollTop = sortie.scrollHeight;
+  }
+  const fini = T.en_cours && !t.en_cours; T.en_cours = t.en_cours;
+  $("#t-titre").textContent = t.titre || "Aucune tâche";
+  $("#t-cmd").textContent = t.commande ? "$ " + t.commande : "";
+  const e = $("#t-etat");
+  e.className = "etat-t " + (t.en_cours ? "run" : t.code === 0 ? "ok" : t.code == null ? "" : "ko");
+  e.textContent = t.en_cours ? "en cours" : t.code === 0 ? "terminé" : t.code == null ? "-" : t.code < 0 || t.code === 143 || t.code === 130 ? "arrêté" : "erreur " + t.code;
+  const d = t.debut ? Math.round(((t.en_cours ? Date.now() / 1000 : t.fin) - t.debut)) : 0;
+  $("#t-duree").textContent = t.debut ? `${Math.floor(d / 60)} min ${d % 60} s` : "";
+  $("#t-stop").disabled = !t.en_cours;
+  boutonsActifs(!t.en_cours);
+  if (fini) { majEtat(); if (PAGE === "tests") chargerTests(); if (PAGE === "rapports") chargerRapports(); }
+}
+setInterval(() => { if (T.en_cours || $("#terminal").classList.contains("ouvert") || ETAT?.tache?.en_cours) majTache(); }, 1000);
+
+// ---------------------------------------------------------------- état global
+async function majEtat() {
+  const e = await api("/api/etat").catch(() => null); if (!e) return;
+  ETAT = e;
+  if (e.tache.en_cours && !T.en_cours) majTache();
+  rendre();
+}
+setInterval(majEtat, 3000);
+
+function puces() {
+  const e = ETAT, p = [];
+  const ids = {ips: ["ok", "IPS en ligne"], ids: ["att", "IDS seul (sans blocage)"], off: ["ko", "IDS/IPS inactif"]}[e.ids];
+  p.push(`<span class="puce ${ids[0]}"><i></i>${ids[1]}</span>`);
+  const nPods = e.pods.filter(x => x.etat === "running").length;
+  p.push(`<span class="puce info cliquable" onclick="nav('charge')"><i></i>${nPods} pod${nPods > 1 ? "s" : ""} web</span>`);
+  p.push(`<span class="puce ${e.bannies.length ? "ko" : "ok"} cliquable" onclick="nav('attaques')"><i></i>${e.bannies.length ? "Bannies : " + e.bannies.join(", ") : "Aucune IP bannie"}</span>`);
+  if (e.panne) p.push(`<span class="puce ko cliquable" onclick="nav('depannage')"><i></i>Panne en cours : ${esc(e.panne)}</span>`);
+  if (e.score) p.push(`<span class="puce ${e.score.ok === e.score.total ? "ok" : "ko"} cliquable" onclick="nav('tests')"><i></i>Tests ${e.score.ok}/${e.score.total} (${e.score.date})</span>`);
+  if (e.tache.en_cours) p.push(`<span class="puce info cliquable" onclick="ouvrirTerminal(true)"><i></i>En cours : ${esc(e.tache.titre)}</span>`);
+  $("#puces").innerHTML = p.join("");
+}
+
+function rendre() {
+  if (!ETAT) return;
+  puces();
+  if (PAGE === "accueil") rendreArchi();
+  if (PAGE === "depannage") rendrePannes();
+  if (PAGE === "auto") rendreSurveillance();
+  if (PAGE === "charge") rendreAsgTexte();
+  const ids = {ips: ["ok", "Mode IPS : les attaques sont coupées"], ids: ["att", "Mode IDS : détection seule"], off: ["ko", "IDS/IPS inactif"]}[ETAT.ids];
+  $("#mode-ids").className = "puce " + ids[0]; $("#mode-ids").innerHTML = `<i></i>${ids[1]}`;
+}
+
+// ---------------------------------------------------------------- tableau de bord : architecture
+function ctn(nom) { return ETAT.conteneurs.find(c => c.nom === nom); }
+function noeud(nom, ip, sg, libelle) {
+  const c = ctn(nom); const up = c && c.etat === "running";
+  let sgh = "";
+  if (sg) { const s = ctn("sg-" + sg); sgh = `<span class="sg ${s && s.etat === "running" ? "" : "down"}" title="Security Group (sidecar sg-${sg})">SG</span>`; }
+  return `<span class="noeud" title="${esc(c ? c.statut : "absent")}"><i class="${up ? "up" : "down"}"></i>${esc(libelle || nom)} ${ip ? `<small>${ip}</small>` : ""}${sgh}</span>`;
+}
+function rendreArchi() {
+  const pods = ETAT.pods.map(p => {
+    const sg = ctn(p.num === 1 ? "sg-web" : "sg-web-" + p.num);
+    return `<span class="noeud ${p.num > 1 ? "auto" : ""}" title="répartiteur : ${esc(p.lb)}"><i class="${p.etat === "running" ? "up" : "down"}"></i>${esc(p.nom.replace(/^tp4-/, ""))} <small>${p.ip}</small><span class="sg ${sg && sg.etat === "running" ? "" : "down"}">SG</span></span>`;
+  }).join("");
+  $("#archi").innerHTML = `
+  <div class="bloc b-net"><b>Internet</b><div class="sous">203.0.113.0/24</div><div class="noeuds" style="flex-direction:column;align-items:flex-start">
+    ${noeud("poste-admin", ".50")}${noeud("attaquant", ".66")}${noeud("visiteurs", ".70")}${noeud("site-externe", ".80")}${noeud("acces-pc", ".90", null, "votre navigateur")}</div></div>
+  <div class="fleche">⇄</div>
+  <div class="bloc b-rt"><b>Routeur du VPC</b><div class="sous">IGW · NAT Gateway · routage · NACL · Flow Logs</div><div class="noeuds" style="flex-direction:column;align-items:flex-start">
+    ${noeud("router", ".254")}${noeud("ips", "", null, "ips (Suricata)")}${noeud("fail2ban")}</div>
+    <div class="sous" style="margin:12px 0 6px">Outils</div><div class="noeuds">${noeud("autoscaler")}${noeud("console")}${noeud("evebox")}</div></div>
+  <div class="fleche">⇄</div>
+  <div class="zones">
+    <div class="bloc b-pub"><b>Zone publique · 10.0.1.0/24</b><div class="noeuds">${noeud("lb", "10.0.1.5", "lb", "lb (répartiteur)")}${pods}</div></div>
+    <div class="bloc b-app"><b>Zone applicative · 10.0.2.0/24</b><div class="noeuds">${noeud("api", "10.0.2.10", "api")}</div></div>
+    <div class="bloc b-don"><b>Zone données · 10.0.3.0/24</b><div class="noeuds">${noeud("db", "10.0.3.10", "db", "db (PostgreSQL)")}</div></div>
+    <div class="bloc b-adm"><b>Zone administration · 10.0.4.0/24</b><div class="noeuds">${noeud("bastion", "10.0.4.10", "bastion")}</div></div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- alertes (attaques + accueil)
+let ALERTES = {offset: -1, lignes: []};
+function ligneAlerte(a) {
+  const cls = a.action === "Drop" ? "bl" : "al", tag = a.action === "Drop" ? "BLOQUÉ " : a.action === "wDrop" ? "ALERTE*" : "ALERTE ";
+  return {h: a.heure, html: `<span class="h">${a.heure}</span> <span class="${cls}">${tag}</span> p${a.prio} <span class="ip">${a.src}</span> → ${a.dst}  ${esc(a.msg.replace(/^TP4 /, ""))} [${a.sid}]`};
+}
+async function majAlertes(init) {
+  if (init) ALERTES = {offset: -1, lignes: []};
+  const r = await api("/api/alertes?depuis=" + ALERTES.offset).catch(() => null); if (!r) return;
+  ALERTES.offset = r.offset;
+  ALERTES.lignes.push(...r.alertes.map(ligneAlerte)); ALERTES.lignes = ALERTES.lignes.slice(-150);
+  const f2b = r.f2b.map(b => ({h: b.heure, html: b.action === "Unban"
+    ? `<span class="h">${b.heure}</span> <span class="lev">LEVÉE  </span> bannissement de <span class="ip">${b.ip}</span> levé (${b.prison})`
+    : `<span class="h">${b.heure}</span> <span class="ban">BANNI  </span> <span class="ip">${b.ip}</span> bannie sur le routeur (${b.prison}) : plus aucun paquet ne passe`}));
+  const tout = [...ALERTES.lignes, ...f2b].sort((a, b) => a.h.localeCompare(b.h)).slice(-120);
+  const html = tout.length ? tout.map(l => `<div>${l.html}</div>`).join("") : '<div class="vide">Aucune alerte pour l\'instant : lancez une attaque.</div>';
+  for (const id of ["#flux-alertes", "#accueil-alertes"]) {
+    const el = $(id); if (el.innerHTML !== html) { el.innerHTML = html; el.scrollTop = el.scrollHeight; }
+  }
+  $("#bannies").innerHTML = r.bannies.length ? `<span class="badge ko">IP bannies : ${r.bannies.join(", ")}</span>` : '<span class="badge ok">Aucune IP bannie</span>';
+}
+setInterval(() => { if (PAGE === "attaques" || PAGE === "accueil") majAlertes(false); }, 2000);
+
+const ATTAQUES = [
+  ["scan", "Balayage de ports", "nmap teste 1000 ports du site pour trouver les services ouverts.", "Détecté (règle 9000001), IP bannie à la 3e alerte en 60 s."],
+  ["web", "Injection SQL", "Requête /?id=1 UNION SELECT password FROM users vers le site.", "Coupée par l'IPS (9000010), IP bannie dès la 1re alerte."],
+  ["bastion", "SSH sur le bastion", "4 tentatives SSH depuis une IP non autorisée.", "Refusées par la NACL, signalées (9000002), bannie à la 3e."],
+  ["bdd", "Accès direct à la base", "Connexion à PostgreSQL 10.0.3.10:5432 depuis Internet.", "Refusée, alerte grave (9000003), bannie immédiatement."],
+  ["lateral", "Mouvement latéral", "Le web est compromis : il attaque l'API par une injection SQL.", "Coupée par l'IPS (9000006), pas de bannissement : c'est un serveur interne."],
+  ["tout", "Les 5 attaques", "Les cinq scénarios à la suite (3 minutes environ).", "Un rapport par attaque dans rapport/."],
+];
+$("#cartes-attaques").innerHTML = ATTAQUES.map(([a, t, d, att]) => `<div class="carte"><h3>${t}</h3><p>${d}</p><div class="attendu"><b>Attendu :</b> ${att}</div><button class="danger" data-lancer="attaque" data-arg="${a}">Lancer</button></div>`).join("");
+
+const SCENARIOS = [
+  ["permissif", "Règle trop permissive", "Le web est compromis ; on ouvre les filtres un par un : quelle couche protège encore la base ?"],
+  ["routage", "Routage incorrect", "La zone données reçoit par erreur une route vers Internet : exfiltration possible ?"],
+  ["visibilite", "Absence de visibilité", "La même intrusion, avec puis sans Flow Logs."],
+  ["stateless", "Stateful contre stateless", "Une NACL oublie les ports de retour : la requête passe, pas la réponse."],
+  ["tous", "Les 4 scénarios", "Les quatre à la suite, un rapport chacun."],
+];
+$("#cartes-scenarios").innerHTML = SCENARIOS.map(([s, t, d]) => `<div class="carte"><h3>${t}</h3><p>${d}</p><button class="prim" data-lancer="scenario" data-arg="${s}">Lancer</button></div>`).join("");
+
+// ---------------------------------------------------------------- tests
+let TESTS = [], FILTRE = "tous";
+const CATS = {A: "Autorisés", I: "Interdits", C: "Compromission", R: "Durcissement", X: "IDS/IPS"};
+async function chargerTests() {
+  const r = await api("/api/rapport?nom=resultats-tests.md").catch(() => ({}));
+  if (!r.contenu) return;
+  const m = r.contenu.match(/\*\*(\d+) \/ (\d+) tests conformes\*\*/), d = r.contenu.match(/Date d'exécution : (.*)/);
+  if (m) { const s = $("#score-tests"); s.className = "puce " + (m[1] === m[2] ? "ok" : "ko"); s.innerHTML = `<i></i>Dernier passage : ${m[1]} / ${m[2]} conformes${d ? " · " + esc(d[1]) : ""}`; }
+  TESTS = r.contenu.split("\n").filter(l => /^\| [A-Z]\d+ \|/.test(l)).map(l => l.split("|").slice(1, -1).map(x => x.trim()));
+  $("#filtres-tests").innerHTML = ["tous", ...Object.keys(CATS)].map(k => `<button class="${k === FILTRE ? "actif" : ""}" onclick="FILTRE='${k}';chargerTests()">${k === "tous" ? "Tous" : CATS[k]}</button>`).join("");
+  const badge = v => `<span class="badge ${v === "CONFORME" ? "ok" : "ko"}">${v}</span>`;
+  const res = v => `<span class="badge ${({OK: "info", KO: "att", BLOQUE: "ko", BANNI: "ko", ALERTE: "att", RIEN: "ok"})[v] || "info"}">${esc(v)}</span>`;
+  $("#table-tests").innerHTML = TESTS.filter(t => FILTRE === "tous" || t[0][0] === FILTRE).map(t =>
+    `<tr><td><b>${esc(t[0])}</b></td><td>${esc(t[1])}</td><td><code>${esc(t[2].replace(/`/g, ""))}</code></td><td>${res(t[3])}</td><td>${res(t[4])}</td><td>${badge(t[5])}</td><td>${esc(t[6])}</td><td>${esc(t[7])}</td></tr>`).join("");
+}
+
+// ---------------------------------------------------------------- montée en charge
+function attendus() { const a = ETAT?.asg || {CIBLE: 30, MIN: 1, MAX: 5}; const r = +$("#rps").value; return Math.min(a.MAX, Math.max(a.MIN, Math.ceil(r / a.CIBLE))); }
+$("#rps").oninput = () => { $("#v-rps").textContent = $("#rps").value; $("#v-attendus").textContent = attendus(); };
+$("#btn-charge").onclick = () => lancer("charge", "", {rps: +$("#rps").value, duree: +$("#duree").value});
+$("#btn-stop-charge").onclick = async () => { if (ETAT?.tache?.en_cours && ETAT.tache.commande.startsWith("labctl charge")) { await api("/api/arreter", {}); toast("Charge arrêtée : l'autoscaler va retirer les pods en trop"); } };
+function rendreAsgTexte() {
+  const a = ETAT.asg; $("#asg-txt").textContent = `${a.MIN} à ${a.MAX} pods, cible ${a.CIBLE} req/s par pod, mesure toutes les ${a.INTERVALLE} s, retrait après ${a.DELAI_REDUCTION} s de calme`;
+  $$(".v-int").forEach(e => e.textContent = a.INTERVALLE); $$(".v-cible").forEach(e => e.textContent = a.CIBLE);
+  $("#v-attendus").textContent = attendus();
+}
+async function majCharge() {
+  const r = await api("/api/metriques").catch(() => null); if (!r) return;
+  const pts = r.points, der = pts[pts.length - 1];
+  $("#m-rps").textContent = der ? Math.round(der.rps) : 0; $("#m-err").textContent = der ? Math.round(der.err) : 0;
+  $("#m-pods").textContent = r.pods.filter(p => p.etat === "running").length; $("#m-cap").textContent = (der ? der.up : 1) * 40;
+  $("#pods").innerHTML = r.pods.map(p => {
+    const up = p.lb.startsWith("UP");
+    return `<div class="pod ${up ? "up" : "down"} ${p.num > 1 ? "auto" : ""}"><b>${esc(p.nom.replace(/^tp4-/, ""))}</b><small>${p.ip || "-"}</small><div class="n"><span class="badge ${up ? "ok" : "att"}">${esc(p.lb)}</span></div><div class="n">${p.servies} requêtes servies</div><div class="n">${p.num === 1 ? "pod d'origine (modèle)" : "ajouté par l'autoscaler"}</div></div>`;
+  }).join("") || '<p class="vide">Aucun pod</p>';
+  $("#journal-asg").innerHTML = r.journal.map(l => esc(l.replace(/^\[asg\] /, ""))
+    .replace(/(MONTÉE EN CHARGE.*)/, '<span class="m">$1</span>').replace(/(RÉDUCTION.*)/, '<span class="r">$1</span>')).join("\n");
+  $("#journal-asg").scrollTop = $("#journal-asg").scrollHeight;
+  dessiner(pts, r.asg);
+}
+setInterval(() => { if (PAGE === "charge") majCharge(); }, 2000);
+function dessiner(pts, asg) {
+  const c = $("#graphe"), dpr = window.devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
+  c.width = W * dpr; c.height = H * dpr; const g = c.getContext("2d"); g.scale(dpr, dpr);
+  const m = {g: 44, d: 36, h: 12, b: 26}, w = W - m.g - m.d, h = H - m.h - m.b;
+  const maxR = Math.max(100, ...pts.map(p => Math.max(p.rps, p.up * 40))) * 1.1, maxP = (asg.MAX || 5) + 1;
+  const t1 = Date.now() / 1000, t0 = t1 - 300, x = t => m.g + (t - t0) / 300 * w, y = v => m.h + h - v / maxR * h, yp = v => m.h + h - v / maxP * h;
+  g.font = "11px Segoe UI, sans-serif"; g.fillStyle = "#8a96a8"; g.strokeStyle = "#eef1f5"; g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) { const v = maxR * i / 4, yy = y(v); g.beginPath(); g.moveTo(m.g, yy); g.lineTo(m.g + w, yy); g.stroke(); g.fillText(Math.round(v), 6, yy + 4); }
+  for (let i = 0; i <= maxP; i++) g.fillText(i, m.g + w + 10, yp(i) + 4);
+  for (let s = 0; s <= 300; s += 60) g.fillText(s === 300 ? "maintenant" : `-${(300 - s) / 60} min`, x(t0 + s) - (s === 300 ? 60 : 14), H - 6);
+  const vis = pts.filter(p => p.t >= t0);
+  const ligne = (f, coul, larg, pas, tir) => { if (!vis.length) return; g.beginPath(); g.strokeStyle = coul; g.lineWidth = larg; g.setLineDash(tir || []);
+    vis.forEach((p, i) => { const xx = x(p.t), yy = f(p); if (!i) g.moveTo(xx, yy); else if (pas) { g.lineTo(xx, f(vis[i - 1])); g.lineTo(xx, yy); } else g.lineTo(xx, yy); }); g.stroke(); g.setLineDash([]); };
+  ligne(p => y(p.up * 40), "#c7820e", 1.5, true, [5, 4]);
+  ligne(p => yp(p.pods), "#7a4bd1", 2.5, true);
+  ligne(p => y(p.err), "#d63b3b", 2);
+  ligne(p => y(p.rps), "#0f8f8a", 2.5);
+  if (!vis.length) { g.fillStyle = "#8a96a8"; g.fillText("Les mesures apparaissent ici (toutes les 2 s)", m.g + 10, m.h + 20); }
+}
+
+// ---------------------------------------------------------------- dépannage
+const PANNES = [
+  ["api", "Commandes en erreur", "Le site s'affiche, mais la page des commandes (/api/commandes) est en erreur.",
+    "Lancez « Flow Logs : 30 derniers refus » : quel composant refuse le flux du web vers l'API (port 8080) ?",
+    "Une règle du Security Group de l'API a disparu (api in tcp 10.0.1.0/24 8080). Preuve : REJECT SG-api-in pour 10.0.1.x -> 10.0.2.10:8080."],
+  ["bastion", "Admin bloqué dehors", "L'administrateur ne peut plus se connecter au bastion en SSH.",
+    "Le refus est-il dans router.log (NACL) ou dans sg-bastion.log (Security Group) ?",
+    "La règle 100 de la NACL de la zone admin (SSH depuis 203.0.113.50) a disparu. Preuve : REJECT NACL-admin-in-* pour 203.0.113.50 -> 10.0.4.10:22."],
+  ["bdd", "Base de données muette", "L'API n'arrive plus à lire la base : les commandes ne s'affichent plus.",
+    "La requête de l'API part-elle vers la base ? Et la RÉPONSE de la base ? Regardez les deux sens.",
+    "La règle out 100 de la NACL de la zone données (réponses vers 10.0.2.0/24, ports 1024-65535) a disparu : la requête arrive, la réponse est bloquée. La NACL est stateless."],
+  ["site", "Site en erreur 503", "Le site ne répond plus du tout : erreur 503 pour tous les visiteurs.",
+    "Les pods sont-ils UP dans le répartiteur (bouton « Pods et répartiteur ») ? Le répartiteur peut-il les joindre ?",
+    "La règle de sortie du Security Group du répartiteur (lb out 10.0.1.0/24 80) a disparu : ses contrôles de santé échouent, tous les pods sont DOWN."],
+  ["nat", "API coupée d'Internet", "L'API n'arrive plus à joindre Internet (mises à jour, API externes).",
+    "Aucun REJECT dans les Flow Logs : la panne est silencieuse. Regardez la table nat du routeur (« État du routeur »).",
+    "La traduction SNAT de la NAT Gateway pour 10.0.2.0/24 a disparu : les paquets sortent avec l'IP privée et la réponse ne revient jamais."],
+  ["ips", "Attaques non bloquées", "Une injection SQL n'est plus bloquée : l'attaque atteint le site.",
+    "Le conteneur ips tourne-t-il ? Reçoit-il encore des paquets (chaîne TP4-IPS du routeur) ?",
+    "La chaîne TP4-IPS du routeur est vide : Suricata tourne mais ne reçoit plus aucun paquet."],
+];
+function rendrePannes() {
+  const cle = PANNES.map(p => p[0] === ETAT.panne).join();
+  if ($("#cartes-pannes").dataset.cle === cle + ETAT.tache.en_cours) return;
+  $("#cartes-pannes").dataset.cle = cle + ETAT.tache.en_cours;
+  $("#cartes-pannes").innerHTML = PANNES.map(([id, t, sym, piste, sol]) => {
+    const enc = ETAT.panne === id;
+    return `<div class="carte ${enc ? "encours" : ""}"><h3>${t} ${enc ? '<span class="badge ko">en cours</span>' : ""}</h3><p><b>Symptôme :</b> ${sym}</p>
+      <div class="actions">${enc ? `<button onclick="this.closest('.carte').querySelector('.piste').style.display='block'">Indice</button><button onclick="this.closest('.carte').querySelector('.sol').style.display='block'">Solution</button><button class="prim" data-lancer="reparer">Réparer</button>`
+        : `<button class="danger" data-lancer="panne" data-arg="${id}" ${ETAT.tache.en_cours ? "disabled" : ""}>Provoquer la panne</button>`}</div>
+      <div class="indice piste"><b>Indice :</b> ${piste}</div><div class="indice sol"><b>Cause :</b> ${sol}</div></div>`;
+  }).join("");
+}
+
+// ---------------------------------------------------------------- automatisation
+function rendreSurveillance() {
+  const s = ETAT.surveillance;
+  if (document.activeElement?.closest?.("#p-auto .actions") == null) {
+    $("#surv-active").checked = s.active; $("#surv-int").value = s.intervalle; $("#surv-type").value = s.type;
+  }
+  $("#surv-prochaine").textContent = s.active ? `Prochaine vérification : ${new Date(s.prochaine * 1000).toLocaleTimeString("fr-FR")} (si aucune autre tâche ne tourne). La console doit rester démarrée.` : "Surveillance désactivée.";
+  $("#table-surv").innerHTML = s.historique.slice().reverse().map(h => `<tr><td>${esc(h.date)}</td><td>${h.type === "test" ? "Tous les tests" : "Diagnostic"}</td><td><span class="badge ${h.ok ? "ok" : "ko"}">${esc(h.resultat)}</span></td><td>${esc(h.mode_ids)}</td><td>${h.duree} s</td></tr>`).join("")
+    || '<tr><td colspan="5" class="vide">Aucune vérification pour l\'instant.</td></tr>';
+}
+for (const id of ["#surv-active", "#surv-int", "#surv-type"]) $(id).onchange = async () => {
+  ETAT.surveillance = await api("/api/surveillance", {active: $("#surv-active").checked, intervalle: +$("#surv-int").value, type: $("#surv-type").value});
+  rendreSurveillance(); toast($("#surv-active").checked ? "Surveillance activée" : "Surveillance désactivée");
+};
+
+// ---------------------------------------------------------------- configuration
+async function chargerFichiers() {
+  if ($("#liste-fichiers").dataset.ok) return;
+  const f = await api("/api/fichiers"); let g = "", h = "";
+  for (const x of f) { if (x.groupe !== g) { g = x.groupe; h += `<div class="grp">${g}</div>`; } h += `<a data-f="${esc(x.chemin)}"><code>${esc(x.chemin)}</code><small>${esc(x.role)}</small></a>`; }
+  $("#liste-fichiers").innerHTML = h; $("#liste-fichiers").dataset.ok = 1;
+  $$("#liste-fichiers a").forEach(a => a.onclick = () => voirFichier(a.dataset.f));
+  voirFichier("docker-compose.yml");
+}
+async function voirFichier(chemin) {
+  $$("#liste-fichiers a").forEach(a => a.classList.toggle("actif", a.dataset.f === chemin));
+  const r = await api("/api/fichier?chemin=" + encodeURIComponent(chemin));
+  $("#nom-fichier").textContent = chemin;
+  $("#fichier").innerHTML = (r.contenu || r.erreur || "").replace(/\n$/, "").split("\n").map(l => `<span class="${/^\s*(#|;|\/\/)/.test(l) ? "c" : ""}">${esc(l) || " "}</span>`).join("");
+}
+
+// ---------------------------------------------------------------- rapports (Markdown)
+function inl(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/(^|\s)_(.+?)_(?=\s|$|[.,])/g, "$1<i>$2</i>"); }
+function markdown(t) {
+  const L = t.split("\n"); let h = "", i = 0;
+  while (i < L.length) {
+    const l = L[i];
+    if (l.startsWith("```")) { const c = []; i++; while (i < L.length && !L[i].startsWith("```")) c.push(L[i++]); i++; h += `<pre class="code">${esc(c.join("\n"))}</pre>`; continue; }
+    if (l.startsWith("|")) {
+      const rows = []; while (i < L.length && L[i].startsWith("|")) rows.push(L[i++]);
+      const cell = r => r.split("|").slice(1, -1).map(x => x.trim());
+      h += `<div class="cadre"><table><thead><tr>${cell(rows[0]).map(c => `<th>${inl(c)}</th>`).join("")}</tr></thead><tbody>` +
+        rows.slice(2).map(r => `<tr>${cell(r).map(c => `<td>${inl(c)}</td>`).join("")}</tr>`).join("") + "</tbody></table></div>"; continue;
+    }
+    if (/^\s*- /.test(l)) { const it = []; while (i < L.length && /^\s*- /.test(L[i])) it.push(L[i++].replace(/^\s*- /, "")); h += `<ul>${it.map(x => `<li>${inl(x)}</li>`).join("")}</ul>`; continue; }
+    const m = l.match(/^(#{1,3}) (.*)/);
+    if (m) h += `<h${m[1].length + 1}>${inl(m[2])}</h${m[1].length + 1}>`; else if (l.trim()) h += `<p>${inl(l)}</p>`;
+    i++;
+  }
+  return h;
+}
+async function chargerRapports() {
+  const r = await api("/api/rapports");
+  $("#liste-rapports").innerHTML = r.map(x => `<a data-r="${esc(x.nom)}"><code>${esc(x.nom)}</code><small>${esc(x.date)}</small></a>`).join("") || '<p class="vide">Aucun rapport pour l\'instant.</p>';
+  $$("#liste-rapports a").forEach(a => a.onclick = () => voirRapport(a.dataset.r));
+  if (r.length && !$("#rapport").dataset.nom) voirRapport(r[0].nom);
+}
+async function voirRapport(nom) {
+  $$("#liste-rapports a").forEach(a => a.classList.toggle("actif", a.dataset.r === nom));
+  const r = await api("/api/rapport?nom=" + encodeURIComponent(nom));
+  $("#rapport").dataset.nom = nom; $("#rapport").innerHTML = r.contenu ? markdown(r.contenu) : '<p class="vide">Introuvable.</p>';
+}
+
+// ---------------------------------------------------------------- démarrage
+nav(location.hash.slice(1) || "accueil");
+majEtat().then(() => { majTache(); rendre(); });
+</script>
+</body>
+</html>

@@ -1,0 +1,390 @@
+# =============================================================================
+# TP 4 - Réseau Cloud, segmentation et Zero Trust  (simulation Docker)
+#
+#   Internet (203.0.113.0/24)
+#      │  poste-admin .50   attaquant .66   site-externe .80   acces-pc .90 (port 8080 du PC)
+#      │
+#   [router] .254  = Internet Gateway + NAT Gateway + tables de routage
+#      │              + Network ACL (stateless) + Flow Logs
+#      │              + IDS/IPS Suricata (ips) + bannissement automatique (fail2ban)
+#      ├── zone-publique   10.0.1.0/24  lb       10.0.1.5   (IP publique 203.0.113.10)
+#      │                                web      10.0.1.10  pod d'origine, + pods ajoutés par
+#      │                                                    l'autoscaler (10.0.1.64 à .127)
+#      ├── zone-app        10.0.2.0/24  api      10.0.2.10
+#      ├── zone-donnees    10.0.3.0/24  db       10.0.3.10
+#      └── zone-admin      10.0.4.0/24  bastion  10.0.4.10  (IP publique 203.0.113.40)
+#
+# Chaque machine a son Security Group (stateful) appliqué par un sidecar sg-*.
+# Les 4 zones n'ont pas de NAT Docker : la seule sortie est le routeur du VPC.
+# Le répartiteur (lb) envoie les visiteurs vers les pods web ; l'autoscaler
+# ajoute des pods quand la charge monte et les retire quand elle redescend.
+#
+#   docker compose up -d --build          # démarrer le lab
+#   http://localhost:8000                 # la console du lab (tests, attaques, charge...)
+#   http://localhost:8080                 # le site (comme un visiteur Internet)
+#   http://localhost:5636                 # EveBox : alertes de l'IDS/IPS en direct
+#   docker compose run --rm labctl test   # lancer les tests et générer le rapport
+#   docker compose run --rm labctl ids    # alertes et bannissements en direct
+#   docker compose down -v                # tout détruire
+# Ports du PC modifiables dans un fichier .env : CONSOLE_PORT, WEB_PORT, EVEBOX_PORT
+# =============================================================================
+
+name: tp4
+
+# Pas de nom d'image commun : plusieurs services qui construisent le même nom
+# d'image en parallèle entrent en conflit (« image already exists »).
+# Durcissement commun : aucun processus ne peut gagner de privilèges (setuid,
+# sudo...) et le nombre de processus est plafonné (pas de « fork bomb »)
+x-durci: &durci
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 256
+
+# Serveurs : capacités Linux inutiles retirées (NET_RAW : pas de paquets forgés,
+# donc impossible de contourner le routeur)
+x-serveur: &serveur
+  <<: *durci
+  restart: unless-stopped
+  cap_drop: [NET_RAW, MKNOD, SETFCAP, SETPCAP, FSETID]
+  depends_on: { init: { condition: service_completed_successfully } }
+
+x-netctl: &netctl
+  <<: *durci
+  build:
+    context: .
+    dockerfile: netctl/Dockerfile
+  cap_add: [NET_ADMIN]
+  init: true
+  restart: unless-stopped
+  volumes:
+    - ./config:/config:ro
+    - flowlogs:/flowlogs
+
+x-client: &client
+  <<: *durci
+  build: { context: ./images, dockerfile: client/Dockerfile }
+
+services:
+
+  # --- Initialisation : clé SSH du poste admin et secret de la BDD -----------
+  init:
+    <<: *client
+    container_name: tp4-init
+    command: ["tp4-init"]
+    network_mode: none
+    volumes:
+      - ssh-priv:/keys-priv
+      - ssh-pub:/keys-pub
+      - secrets:/secrets
+
+  # --- Routeur du VPC ----------------------------------------------------------
+  router:
+    <<: *netctl
+    container_name: tp4-router
+    hostname: router
+    command: ["/opt/netctl/router.sh", "start"]
+    environment:
+      IPS_MODE: ${IPS_MODE:-auto}   # auto | ips (bloque) | ids (alerte seulement) | off
+    sysctls:
+      net.ipv4.ip_forward: 1
+      net.ipv4.conf.all.rp_filter: 0
+      net.ipv4.conf.default.rp_filter: 0
+    networks:
+      internet:      { ipv4_address: 203.0.113.254 }
+      zone-publique: { ipv4_address: 10.0.1.254 }
+      zone-app:      { ipv4_address: 10.0.2.254 }
+      zone-donnees:  { ipv4_address: 10.0.3.254 }
+      zone-admin:    { ipv4_address: 10.0.4.254 }
+
+  # --- IDS / IPS : Suricata, branché DANS le routeur (même pile réseau) -----------
+  # Le routeur lui confie chaque paquet qui change de zone (NFQUEUE) : Suricata
+  # lit le contenu (couche 7) et jette les attaques. Alertes : volume ids-logs.
+  ips:
+    build: { context: ./images, dockerfile: ips/Dockerfile }
+    container_name: tp4-ips
+    restart: unless-stopped
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    network_mode: "service:router"
+    cap_add: [NET_ADMIN, NET_RAW, SYS_NICE]
+    depends_on: { router: { condition: service_started, restart: true } }
+    volumes:
+      - ./config:/config:ro
+      - ids-logs:/var/log/suricata
+
+  # --- Réaction automatique : Fail2ban lit les alertes et bannit l'IP source ------
+  fail2ban:
+    build: { context: ./images, dockerfile: fail2ban/Dockerfile }
+    container_name: tp4-fail2ban
+    restart: unless-stopped
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    network_mode: "service:router"
+    cap_add: [NET_ADMIN, NET_RAW]
+    depends_on:
+      router: { condition: service_started, restart: true }
+      ips:    { condition: service_started }
+    volumes:
+      - ./config:/config:ro
+      - ids-logs:/var/log/suricata
+
+  # --- EveBox : interface web des alertes en direct (http://localhost:5636) -------
+  evebox:
+    image: jasonish/evebox:latest
+    container_name: tp4-evebox
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    command: ["--datastore", "sqlite", "--input", "/var/log/suricata/eve.json", "--no-tls", "--no-auth"]
+    depends_on: [ ips ]
+    volumes:
+      - ids-logs:/var/log/suricata:ro
+      - evebox-data:/var/lib/evebox
+    ports:
+      - "${EVEBOX_PORT:-5636}:5636"
+    networks: [ hote ]
+
+  # --- Zone publique : répartiteur de charge (équivalent d'un ALB) ------------------
+  # HAProxy SANS root (utilisateur haproxy), sans aucune capacité Linux : le port
+  # 80 est autorisé aux utilisateurs normaux par le sysctl ci-dessous.
+  lb:
+    <<: *durci
+    image: haproxy:3.0-alpine
+    container_name: tp4-lb
+    hostname: lb
+    restart: unless-stopped
+    cap_drop: [ALL]
+    sysctls: { net.ipv4.ip_unprivileged_port_start: 0 }
+    volumes: [ "./images/lb/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro" ]
+    networks:
+      zone-publique: { ipv4_address: 10.0.1.5 }
+  sg-lb:
+    <<: *netctl
+    container_name: tp4-sg-lb
+    network_mode: "service:lb"
+    environment: { GATEWAY: 10.0.1.254 }
+    command: ["/opt/netctl/sg.sh", "lb", "start"]
+    depends_on: { lb: { condition: service_started, restart: true } }
+
+  # --- Zone publique : pod web d'origine (modèle de lancement de l'autoscaler) -----
+  # Le nom « web-pool » est porté par tous les pods : le répartiteur les trouve par là.
+  web:
+    <<: *serveur
+    image: tp4/web:latest
+    build: { context: ./images, dockerfile: web/Dockerfile }
+    container_name: tp4-web
+    hostname: web
+    labels: { tp4.pod: web, tp4.role: web, tp4.pod.num: "1" }
+    volumes: [ "ssh-pub:/keys:ro" ]
+    networks:
+      zone-publique: { ipv4_address: 10.0.1.10, aliases: [ web-pool ] }
+  sg-web:
+    <<: *netctl
+    container_name: tp4-sg-web
+    network_mode: "service:web"
+    environment: { GATEWAY: 10.0.1.254 }
+    labels: { tp4.pod: web, tp4.role: sg, tp4.pod.num: "1" }
+    command: ["/opt/netctl/sg.sh", "web", "start"]
+    depends_on: { web: { condition: service_started, restart: true } }
+
+  # --- Autoscaling : ajoute ou retire des pods web selon la charge ------------------
+  # Réglages : config/autoscaling.conf. Pilote Docker par son socket (= droits
+  # root sur l'hôte) : c'est le composant le plus sensible du lab, il n'a aucun réseau.
+  autoscaler:
+    build: { context: ./autoscaler }
+    container_name: tp4-autoscaler
+    restart: unless-stopped
+    init: true
+    network_mode: none
+    security_opt: ["no-new-privileges:true"]
+    depends_on: [ web, sg-web, lb ]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./config:/config:ro
+
+  # --- Zone applicative : API ----------------------------------------------------
+  api:
+    <<: *serveur
+    image: tp4/api:latest
+    build: { context: ./images, dockerfile: api/Dockerfile }
+    container_name: tp4-api
+    hostname: api
+    environment:
+      DB_HOST: 10.0.3.10
+      DB_NAME: boutique
+      DB_USER: app
+      DB_PASSWORD_FILE: /secrets/db_password
+    volumes: [ "ssh-pub:/keys:ro", "secrets:/secrets:ro" ]
+    networks:
+      zone-app: { ipv4_address: 10.0.2.10 }
+  sg-api:
+    <<: *netctl
+    container_name: tp4-sg-api
+    network_mode: "service:api"
+    environment: { GATEWAY: 10.0.2.254 }
+    command: ["/opt/netctl/sg.sh", "api", "start"]
+    depends_on: { api: { condition: service_started, restart: true } }
+
+  # --- Zone données : PostgreSQL -------------------------------------------------
+  db:
+    <<: *serveur
+    image: tp4/db:latest
+    build: { context: ./images, dockerfile: db/Dockerfile }
+    container_name: tp4-db
+    hostname: db
+    environment:
+      POSTGRES_DB: boutique
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD_FILE: /secrets/db_password
+    volumes: [ "ssh-pub:/keys:ro", "secrets:/secrets:ro", "pgdata:/var/lib/postgresql/data" ]
+    networks:
+      zone-donnees: { ipv4_address: 10.0.3.10 }
+  sg-db:
+    <<: *netctl
+    container_name: tp4-sg-db
+    network_mode: "service:db"
+    environment: { GATEWAY: 10.0.3.254 }
+    command: ["/opt/netctl/sg.sh", "db", "start"]
+    depends_on: { db: { condition: service_started, restart: true } }
+
+  # --- Zone administration : bastion ---------------------------------------------
+  bastion:
+    <<: *serveur
+    image: tp4/bastion:latest
+    build: { context: ./images, dockerfile: bastion/Dockerfile }
+    container_name: tp4-bastion
+    hostname: bastion
+    volumes: [ "ssh-pub:/keys:ro" ]
+    networks:
+      zone-admin: { ipv4_address: 10.0.4.10 }
+  sg-bastion:
+    <<: *netctl
+    container_name: tp4-sg-bastion
+    network_mode: "service:bastion"
+    environment: { GATEWAY: 10.0.4.254 }
+    command: ["/opt/netctl/sg.sh", "bastion", "start"]
+    depends_on: { bastion: { condition: service_started, restart: true } }
+
+  # --- « Internet » ----------------------------------------------------------------
+  poste-admin:              # le poste de l'administrateur (seule IP autorisée en SSH)
+    <<: *client
+    container_name: tp4-poste-admin
+    hostname: poste-admin
+    restart: unless-stopped
+    depends_on: { init: { condition: service_completed_successfully } }
+    command: ["sleep", "infinity"]
+    volumes: [ "ssh-priv:/keys:ro" ]
+    networks:
+      internet: { ipv4_address: 203.0.113.50 }
+
+  attaquant:                # un poste quelconque sur Internet
+    <<: *client
+    container_name: tp4-attaquant
+    hostname: attaquant
+    restart: unless-stopped
+    cap_add: [NET_ADMIN]    # uniquement pour se donner une route vers 10.0.0.0/16 (pire cas)
+    command: ["sh", "-c", "ip route add 10.0.0.0/16 via 203.0.113.254; exec sleep infinity"]
+    networks:
+      internet: { ipv4_address: 203.0.113.66 }
+
+  visiteurs:                # des visiteurs légitimes : génère la charge (labctl charge)
+    <<: *client
+    container_name: tp4-visiteurs
+    hostname: visiteurs
+    restart: unless-stopped
+    command: ["sleep", "infinity"]
+    networks:
+      internet: { ipv4_address: 203.0.113.70 }
+
+  site-externe:             # un site Internet qui affiche l'IP source vue de l'extérieur
+    image: nginx:1.27-alpine
+    container_name: tp4-site-externe
+    restart: unless-stopped
+    volumes: [ "./images/site-externe/default.conf:/etc/nginx/conf.d/default.conf:ro" ]
+    networks:
+      internet: { ipv4_address: 203.0.113.80 }
+
+  acces-pc:                 # le navigateur du PC entre dans le lab comme un visiteur Internet
+    image: nginx:1.27-alpine
+    container_name: tp4-acces-pc
+    restart: unless-stopped
+    volumes:
+      - ./images/acces-pc/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./images/acces-pc/bloque.html:/usr/share/nginx/html/bloque.html:ro
+    ports:
+      - "${WEB_PORT:-8080}:80"   # http://localhost:8080 -> IP publique du web 203.0.113.10
+    networks:
+      hote: { gw_priority: 1 }
+      internet: { ipv4_address: 203.0.113.90 }
+
+  # --- Console web du lab : http://localhost:8000 ----------------------------------
+  # Tableau de bord, tests, attaques, montée en charge, dépannage, automatisation.
+  # Elle pilote Docker (socket monté = droits root sur l'hôte) : elle n'écoute que
+  # sur 127.0.0.1 et ne lance que des actions labctl prévues (liste blanche).
+  console:
+    build: { context: ., dockerfile: console/Dockerfile }
+    container_name: tp4-console
+    restart: unless-stopped
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      LAB_DIR: /lab
+      CONF_DIR: /lab/config
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/lab:ro                 # fichiers du lab, affichés dans l'onglet Configuration
+      - ./rapport:/rapport
+      - flowlogs:/flowlogs:ro
+      - ids-logs:/ids:ro
+    ports:
+      - "127.0.0.1:${CONSOLE_PORT:-8000}:8000"
+    networks: [ hote ]
+
+  # --- Outil de tests et de scénarios (lancé à la demande) ------------------------
+  labctl:
+    image: tp4/labctl:latest
+    build: { context: ./labctl }
+    pull_policy: build      # reconstruit à chaque « run » : l'outil suit toujours labctl.sh
+    profiles: ["outils"]
+    init: true              # Ctrl+C arrête proprement « labctl ids »
+    network_mode: none
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - flowlogs:/flowlogs:ro
+      - ids-logs:/ids:ro
+      - ./config:/config:ro
+      - ./rapport:/rapport
+
+# Les zones ne sont PAS des réseaux « internal » : Docker y bloquerait tout paquet
+# dont la source ou la destination sort du sous-réseau, donc le routage par le
+# routeur. À la place, Docker ne fait aucun NAT pour elles, et chaque sidecar SG
+# remplace la route par défaut des machines par le routeur du VPC.
+x-zone: &zone
+  driver_opts:
+    com.docker.network.bridge.enable_ip_masquerade: "false"
+    com.docker.network.bridge.gateway_mode_ipv4: "nat-unprotected"
+
+networks:
+  hote: {}                  # réseau Docker standard : publie les ports 8000, 8080 et 5636 vers le PC
+  internet:
+    <<: *zone
+    ipam: { config: [ { subnet: 203.0.113.0/24, gateway: 203.0.113.1 } ] }
+  zone-publique:            # IP fixes : lb .5, web .10, routeur .254 ; pods ajoutés : .64 à .127
+    <<: *zone
+    ipam: { config: [ { subnet: 10.0.1.0/24, ip_range: 10.0.1.64/26, gateway: 10.0.1.1 } ] }
+  zone-app:
+    <<: *zone
+    ipam: { config: [ { subnet: 10.0.2.0/24, gateway: 10.0.2.1 } ] }
+  zone-donnees:
+    <<: *zone
+    ipam: { config: [ { subnet: 10.0.3.0/24, gateway: 10.0.3.1 } ] }
+  zone-admin:
+    <<: *zone
+    ipam: { config: [ { subnet: 10.0.4.0/24, gateway: 10.0.4.1 } ] }
+
+volumes:
+  flowlogs:
+  ids-logs:                 # alertes Suricata : fast.log, eve.json (lus par Fail2ban, EveBox, labctl)
+  evebox-data:
+  ssh-priv:
+  ssh-pub:
+  secrets:
+  pgdata:

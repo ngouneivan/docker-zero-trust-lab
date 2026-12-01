@@ -1,0 +1,6 @@
+# Fail2ban : journal sur la sortie standard (docker logs tp4-fail2ban) et
+# base des bannissements en mémoire (repart de zéro à chaque redémarrage)
+[Definition]
+logtarget = STDOUT
+dbfile    = :memory:
+allowipv6 = auto

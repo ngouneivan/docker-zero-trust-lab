@@ -1,0 +1,92 @@
+%YAML 1.1
+---
+# =============================================================================
+# Suricata : ce qui change par rapport à la configuration par défaut du paquet
+# (/etc/suricata/suricata.yaml). Chargé par :
+#   suricata -c /etc/suricata/suricata.yaml --include suricata-tp4.yaml
+#
+# ATTENTION : une section écrite ici REMPLACE ENTIÈREMENT la section du même
+# nom du fichier par défaut (elle n'est pas fusionnée). Chaque section est donc
+# recopiée en entier.
+# Après modification : docker compose restart ips
+# =============================================================================
+
+# Réseau protégé = le VPC. L'IPS est placé après l'Internet Gateway : il voit
+# les IP privées des serveurs (répartiteur 10.0.1.5) et non leurs IP publiques.
+vars:
+  address-groups:
+    HOME_NET: "[10.0.0.0/16]"
+    EXTERNAL_NET: "!$HOME_NET"
+    HTTP_SERVERS: "[10.0.1.0/24,10.0.2.10]"
+    SQL_SERVERS: "[10.0.3.10]"
+    SMTP_SERVERS: "$HOME_NET"
+    DNS_SERVERS: "$HOME_NET"
+    TELNET_SERVERS: "$HOME_NET"
+    AIM_SERVERS: "$EXTERNAL_NET"
+    DC_SERVERS: "$HOME_NET"
+    DNP3_SERVER: "$HOME_NET"
+    DNP3_CLIENT: "$HOME_NET"
+    MODBUS_CLIENT: "$HOME_NET"
+    MODBUS_SERVER: "$HOME_NET"
+    ENIP_CLIENT: "$HOME_NET"
+    ENIP_SERVER: "$HOME_NET"
+  port-groups:
+    HTTP_PORTS: "[80,8080]"
+    SHELLCODE_PORTS: "!80"
+    ORACLE_PORTS: 1521
+    SSH_PORTS: 22
+    DNP3_PORTS: 20000
+    MODBUS_PORTS: 502
+    FILE_DATA_PORTS: "[$HTTP_PORTS,110,143]"
+    FTP_PORTS: 21
+    GENEVE_PORTS: 6081
+    VXLAN_PORTS: 4789
+    TEREDO_PORTS: 3544
+
+# Règles chargées : 5 catégories d'Emerging Threats Open (téléchargées à la
+# construction de l'image si Internet est joignable) + les règles du TP.
+# Un fichier absent donne un simple avertissement au démarrage.
+default-rule-path: /var/lib/suricata/rules
+rule-files:
+  - emerging-scan.rules
+  - emerging-web_server.rules
+  - emerging-sql.rules
+  - emerging-exploit.rules
+  - emerging-attack_response.rules
+  - tp4.rules
+
+# Mode IPS (NFQUEUE) : si Suricata est saturé, le noyau laisse passer.
+nfq:
+  mode: accept
+  fail-open: yes
+
+# Mode IDS (copie des paquets par NFLOG). Groupe 3 : les groupes 1 et 2
+# servent déjà aux Flow Logs du routeur.
+nflog:
+  - group: 3
+    buffer-size: 18432
+  - group: default
+    qthreshold: 1
+    qtimeout: 100
+    max-size: 20000
+
+# Un lab doit rester joignable : en cas d'anomalie interne (mémoire pleine...),
+# on laisse passer au lieu de couper. Seules les règles drop / reject bloquent.
+exception-policy: ignore
+
+stream:
+  memcap: 64mb
+  checksum-validation: no       # Docker ne calcule pas les sommes de contrôle (offload)
+  inline: auto                  # mode « en ligne » automatique quand Suricata est en IPS
+  midstream: true               # reprend les connexions déjà ouvertes après un redémarrage
+  reassembly:
+    memcap: 256mb
+    depth: 1mb
+    toserver-chunk-size: 2560
+    toclient-chunk-size: 2560
+    randomize-chunk-size: yes
+
+# Statistiques toutes les 30 s (au lieu de 8) pour limiter la taille des journaux
+stats:
+  enabled: yes
+  interval: 30

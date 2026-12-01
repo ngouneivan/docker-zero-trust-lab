@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>TP4 - Requête interrompue</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; }
+  main { max-width: 640px; margin: 12vh auto; padding: 32px; background: #1e293b; border-radius: 12px;
+         border-left: 6px solid #f97316; }
+  h1 { margin-top: 0; font-size: 1.5rem; }
+  code { background: #0f172a; padding: 2px 6px; border-radius: 4px; }
+  a { color: #38bdf8; }
+  li { margin: 6px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Requête interrompue avant le serveur web</h1>
+  <p>La connexion a été coupée entre Internet et le serveur web. Deux causes possibles :</p>
+  <ul>
+    <li><strong>L'IPS Suricata a reconnu une attaque</strong> dans la requête (injection SQL,
+        traversée de répertoires, script...) et a coupé la connexion.</li>
+    <li>Le serveur web ne répond pas (conteneur arrêté, NACL ou Security Group modifié).</li>
+  </ul>
+  <p>Alertes de l'IDS/IPS : <a href="http://localhost:5636" target="_blank">EveBox (port 5636)</a>
+     ou <code>docker compose run --rm labctl ids</code></p>
+  <p><a href="/">Revenir au site</a></p>
+</main>
+</body>
+</html>

@@ -1,0 +1,26 @@
+# Accès d'administration : toujours via le bastion (ProxyJump).
+# La clé privée reste sur le poste admin, elle n'est jamais copiée sur le bastion.
+Host bastion
+    HostName 203.0.113.40
+
+Host web
+    HostName 10.0.1.10
+    ProxyJump bastion
+
+Host api
+    HostName 10.0.2.10
+    ProxyJump bastion
+
+Host db
+    HostName 10.0.3.10
+    ProxyJump bastion
+
+Host *
+    User ops
+    IdentityFile /keys/id_ed25519
+    IdentitiesOnly yes
+    ConnectTimeout 5
+    # Simplification de lab : en production on vérifie l'empreinte des serveurs
+    StrictHostKeyChecking no
+    UserKnownHostsFile /dev/null
+    LogLevel ERROR

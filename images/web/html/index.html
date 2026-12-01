@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>TP4 - Boutique de démonstration</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 40px auto; color: #1d2433; }
+  h1 { font-size: 22px; }
+  .zones { display: flex; gap: 8px; margin: 16px 0; }
+  .zones span { padding: 6px 10px; border-radius: 6px; font-size: 13px; background: #eef2f7; }
+  table { border-collapse: collapse; width: 100%; margin-top: 12px; }
+  th, td { border-bottom: 1px solid #dde3ea; padding: 8px; text-align: left; font-size: 14px; }
+  #etat { font-size: 13px; color: #5b6576; }
+</style>
+</head>
+<body>
+<h1>TP4 - Boutique de démonstration</h1>
+<p>Cette page est servie par le serveur web (zone publique). Les commandes ci-dessous
+viennent de l'API (zone applicative), qui interroge PostgreSQL (zone données).</p>
+<div class="zones"><span>Navigateur</span><span>→ Web 10.0.1.10</span><span>→ API 10.0.2.10:8080</span><span>→ BDD 10.0.3.10:5432</span></div>
+<p id="etat">Chargement…</p>
+<table id="commandes" hidden>
+  <thead><tr><th>#</th><th>Client</th><th>Produit</th><th>Montant</th></tr></thead>
+  <tbody></tbody>
+</table>
+<script>
+fetch('/api/commandes')
+  .then(r => r.json())
+  .then(d => {
+    const tb = document.querySelector('#commandes tbody');
+    d.commandes.forEach(c => {
+      const tr = document.createElement('tr');
+      [c.id, c.client, c.produit, c.montant.toFixed(2) + ' €'].forEach(v => {
+        const td = document.createElement('td'); td.textContent = v; tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+    document.getElementById('commandes').hidden = false;
+    document.getElementById('etat').textContent = 'Chaîne web → API → BDD opérationnelle (' + d.commandes.length + ' commandes).';
+  })
+  .catch(e => { document.getElementById('etat').textContent = 'API injoignable : ' + e; });
+</script>
+</body>
+</html>

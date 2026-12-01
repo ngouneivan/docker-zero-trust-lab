@@ -1,0 +1,43 @@
+# =============================================================================
+# Security Groups  -  STATEFUL, règles ALLOW uniquement
+# -----------------------------------------------------------------------------
+# Appliqués sur chaque machine (au niveau de son interface réseau).
+# Le trafic retour d'une connexion autorisée passe automatiquement (suivi de
+# connexion) : aucune règle « réponse » n'est nécessaire.
+# Tout ce qui n'est pas listé est refusé (deny implicite, journalisé).
+#
+# Différence avec AWS : par défaut un SG AWS autorise TOUTE la sortie.
+# Ici la sortie est restreinte aussi (moindre privilège / Zero Trust).
+#
+#   in  : cidr = source autorisée,      port = port local
+#   out : cidr = destination autorisée, port = port distant
+#
+# sg        sens  proto  cidr              ports   description
+# =============================================================================
+
+# --- sg-lb : répartiteur de charge (zone publique) ---------------------------
+lb         in    tcp    0.0.0.0/0         80      HTTP depuis Internet
+lb         out   tcp    10.0.1.0/24       80      Vers les pods web
+
+# --- sg-web : pods web (zone publique) : le pod d'origine et ceux ajoutés -----
+web        in    tcp    10.0.1.5/32       80      HTTP depuis le répartiteur uniquement
+web        in    tcp    10.0.4.0/24       22      SSH depuis le bastion
+web        out   tcp    10.0.2.0/24       8080    Appels vers l'API
+
+# --- sg-api : API (zone applicative) -------------------------------------------
+api        in    tcp    10.0.1.0/24       8080    Appels du serveur web
+api        in    tcp    10.0.4.0/24       22      SSH depuis le bastion
+api        out   tcp    10.0.3.0/24       5432    Requêtes PostgreSQL
+api        out   tcp    0.0.0.0/0         80      Mises à jour / API externes (via NAT)
+api        out   tcp    0.0.0.0/0         443     Mises à jour / API externes (via NAT)
+
+# --- sg-db : PostgreSQL (zone données) -----------------------------------------
+db         in    tcp    10.0.2.0/24       5432    Requêtes de l'API uniquement
+db         in    tcp    10.0.4.0/24       22      SSH depuis le bastion
+# (aucune règle de sortie : la base n'initie jamais de connexion)
+
+# --- sg-bastion : bastion (zone administration) --------------------------------
+bastion    in    tcp    203.0.113.50/32   22      SSH depuis le poste admin uniquement
+bastion    out   tcp    10.0.1.0/24       22      Rebond SSH vers le web
+bastion    out   tcp    10.0.2.0/24       22      Rebond SSH vers l'API
+bastion    out   tcp    10.0.3.0/24       22      Rebond SSH vers la BDD

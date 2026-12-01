@@ -1,0 +1,7 @@
+# Réglages locaux (ports du PC)
+.env
+# Rapports générés par labctl et la console
+rapport/*
+!rapport/.gitkeep
+__pycache__/
+*.pyc

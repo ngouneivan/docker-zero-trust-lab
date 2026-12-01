@@ -1,0 +1,47 @@
+# =============================================================================
+# Network ACL  -  STATELESS, règles ALLOW et DENY, évaluées par numéro croissant
+# -----------------------------------------------------------------------------
+# Appliquées par le routeur à la frontière de chaque sous-réseau.
+# Comme elles sont sans état, il faut autoriser EXPLICITEMENT le trafic retour
+# (ports éphémères 1024-65535), dans les deux sens.
+# Chaque NACL se termine par une règle implicite « * DENY tout ».
+#
+#   in  : trafic qui ENTRE dans la zone  -> cidr = source,      port = port destination
+#   out : trafic qui SORT de la zone     -> cidr = destination, port = port destination
+#
+# zone   sens  n°   action  proto  cidr              ports         description
+# =============================================================================
+
+# --- Zone publique 10.0.1.0/24 (serveur web) -----------------------------------
+public  in    100  allow   tcp    0.0.0.0/0         80            HTTP depuis Internet
+public  in    110  allow   tcp    10.0.4.0/24       22            SSH depuis la zone admin
+public  in    120  allow   tcp    10.0.2.0/24       1024-65535    Retour des réponses de l'API
+public  out   100  allow   tcp    0.0.0.0/0         1024-65535    Réponses aux clients (Internet, bastion)
+public  out   110  allow   tcp    10.0.2.0/24       8080          Appels web -> API
+
+# --- Zone applicative 10.0.2.0/24 (API) ----------------------------------------
+app     in    100  allow   tcp    10.0.1.0/24       8080          Appels web -> API
+app     in    110  allow   tcp    10.0.4.0/24       22            SSH depuis la zone admin
+app     in    120  allow   tcp    10.0.3.0/24       1024-65535    Retour des réponses de la BDD
+app     in    125  deny    all    10.0.0.0/16       -             Tout autre trafic interne au VPC
+app     in    130  allow   tcp    0.0.0.0/0         1024-65535    Retour des réponses Internet (via NAT)
+app     out   100  allow   tcp    10.0.1.0/24       1024-65535    Réponses au web
+app     out   110  allow   tcp    10.0.4.0/24       1024-65535    Réponses SSH au bastion
+app     out   120  allow   tcp    10.0.3.0/24       5432          API -> PostgreSQL
+app     out   130  allow   tcp    0.0.0.0/0         80            Sorties HTTP via NAT Gateway
+app     out   140  allow   tcp    0.0.0.0/0         443           Sorties HTTPS via NAT Gateway
+
+# --- Zone données 10.0.3.0/24 (PostgreSQL) -------------------------------------
+data    in    90   deny    all    10.0.1.0/24       -             La zone publique ne parle jamais aux données
+data    in    100  allow   tcp    10.0.2.0/24       5432          API -> PostgreSQL
+data    in    110  allow   tcp    10.0.4.0/24       22            SSH depuis la zone admin
+data    out   100  allow   tcp    10.0.2.0/24       1024-65535    Réponses PostgreSQL à l'API
+data    out   110  allow   tcp    10.0.4.0/24       1024-65535    Réponses SSH au bastion
+
+# --- Zone administration 10.0.4.0/24 (bastion) ---------------------------------
+admin   in    100  allow   tcp    203.0.113.50/32   22            SSH depuis le poste admin uniquement
+admin   in    110  allow   tcp    10.0.0.0/16       1024-65535    Retour des sessions SSH vers les cibles
+admin   out   100  allow   tcp    203.0.113.50/32   1024-65535    Réponses SSH au poste admin
+admin   out   110  allow   tcp    10.0.1.0/24       22            Bastion -> web (SSH)
+admin   out   120  allow   tcp    10.0.2.0/24       22            Bastion -> API (SSH)
+admin   out   130  allow   tcp    10.0.3.0/24       22            Bastion -> BDD (SSH)
