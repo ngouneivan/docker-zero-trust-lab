@@ -1,5 +1,11 @@
 # Lab Zero Trust : réseau cloud simulé avec Docker
 
+![Docker Compose](https://img.shields.io/badge/Docker%20Compose-2496ED?logo=docker&logoColor=white)
+![Suricata](https://img.shields.io/badge/IDS%2FIPS-Suricata%207-EF3B2D)
+![HAProxy](https://img.shields.io/badge/Load%20balancer-HAProxy%203-106DA9)
+![Podman](https://img.shields.io/badge/Rootless-Podman-892CA0?logo=podman&logoColor=white)
+![Licence MIT](https://img.shields.io/badge/licence-MIT-green)
+
 **VPC à quatre zones, Security Groups, Network ACL, Flow Logs, IDS/IPS Suricata, autoscaling et console web, sur un seul PC.**
 
 *A Docker lab that reproduces a cloud VPC (AWS/Azure concepts) with network segmentation, Zero Trust filtering, an inline IPS, automatic banning, load-based autoscaling and a web console. Documentation in French.*
@@ -309,3 +315,9 @@ docker compose down -v
 
 L'autoscaler supprime ses pods en s'arrêtant. Si `down` signale un réseau encore utilisé :
 `docker rm -f $(docker ps -aq --filter label=tp4.autoscaling=1)` puis relancer `down -v`.
+
+## Licence
+
+Code publié sous licence [MIT](LICENSE) : vous pouvez le réutiliser, le modifier et le
+redistribuer, en gardant la mention de l'auteur. Les règles Emerging Threats Open téléchargées
+au premier démarrage restent soumises à leur propre licence.
