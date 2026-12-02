@@ -47,6 +47,14 @@ pas à pas complet (49 pages, captures réelles) est dans [`docs/Guide-TP4-lab-D
 | **Dépannage guidé** | **Surveillance continue** |
 | ![Dépannage](docs/captures/console-depannage.png) | ![Automatisation](docs/captures/console-auto.png) |
 
+## Schémas
+
+| Schéma | Contenu | Fichiers |
+|---|---|---|
+| Infrastructure | Les flux numérotés de bout en bout, le routeur et ses couches de contrôle, l'attaquant bloqué | [PNG](docs/schema-infrastructure.png) · [PDF](docs/schemas/schema-infrastructure.pdf) |
+| Architecture réseau | Équipements, interfaces, NAT et pare-feu ; plan d'adressage, tables de routage, fonctionnement (3 pages) | [PNG](docs/schemas/architecture-reseau.png) · [PDF](docs/schemas/architecture-reseau.pdf) |
+| Connexion des équipements | Chaque interface, son adresse et son commutateur ; plan de câblage et modes réseau Docker (2 pages) | [PNG](docs/schemas/connexion-equipements.png) · [PDF](docs/schemas/connexion-equipements.pdf) |
+
 ## Technologies
 
 Docker Compose · iptables (filter, nat, mangle, raw) · NFLOG / NFQUEUE · Suricata 7 · Fail2ban ·
